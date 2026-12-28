@@ -74,40 +74,69 @@ class HdmiMonitorService : Service() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Nếu người dùng đổi chế độ phân giải khi đang cắm cáp HDMI, bấm nút 2 sẽ áp dụng ngay
+        if (screenControlService != null && hasExternalDisplay()) {
+            applyHdmiMode()
+        }
+        return START_STICKY
+    }
+
     private fun checkExistingExternalDisplay() {
         if (hasExternalDisplay()) {
             applyHdmiMode()
         }
     }
 
+    private fun getTargetResolution(): Triple<Int, Int, Int> {
+        val prefs = getSharedPreferences("hdmi_prefs", Context.MODE_PRIVATE)
+        return when (prefs.getString("res_mode", "AUTO")) {
+            "1080P" -> Triple(1080, 1920, 320)
+            "2K" -> Triple(1440, 2560, 420)
+            "4K" -> Triple(2160, 3840, 640)
+            else -> {
+                // Chế độ AUTO: đọc độ phân giải vật lý của TV/màn hình ngoài
+                val extDisplay = displayManager.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
+                val mode = extDisplay?.mode
+                val pw = mode?.physicalWidth ?: 1920
+                val ph = mode?.physicalHeight ?: 1080
+
+                // wm size trên điện thoại luôn nhận dạng (cạnh ngắn x cạnh dài)
+                val w = minOf(pw, ph)
+                val h = maxOf(pw, ph)
+                val dpi = ((w * 320) / 1080).coerceIn(240, 640)
+                Triple(w, h, dpi)
+            }
+        }
+    }
+
     private fun applyHdmiMode() {
         mainHandler.removeCallbacksAndMessages(null)
-        // Bước 1: Đổi sang 1080x1920 (16:9) sau 500ms khi HDMI ổn định
         mainHandler.postDelayed({
-            setResolution16By9(true)
-            // Bước 2: Đợi thêm 500ms rồi tắt màn hình điện thoại
+            val (w, h, dpi) = getTargetResolution()
+            try {
+                screenControlService?.setDisplayConfig(w, h, dpi)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             mainHandler.postDelayed({
                 setPhoneScreen(turnOn = false)
-            }, 500)
+            }, 600)
         }, 500)
     }
 
     private fun restoreNormalMode() {
         mainHandler.removeCallbacksAndMessages(null)
-        setResolution16By9(false)
+        try {
+            screenControlService?.resetDisplayConfig()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
         setPhoneScreen(turnOn = true)
     }
 
     private fun hasExternalDisplay(): Boolean {
         return displayManager.displays.any { it.displayId != Display.DEFAULT_DISPLAY }
-    }
-
-    private fun setResolution16By9(enable: Boolean) {
-        try {
-            screenControlService?.setResolution16By9(enable)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
     }
 
     private fun setPhoneScreen(turnOn: Boolean) {
@@ -141,7 +170,7 @@ class HdmiMonitorService : Service() {
         }
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("HDMI Screen Off đang chạy")
-            .setContentText("Tự động chuyển 16:9 và tắt màn hình khi cắm HDMI")
+            .setContentText("Tự động đồng bộ độ phân giải và tắt màn hình khi cắm HDMI")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
