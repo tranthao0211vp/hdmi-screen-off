@@ -1,1 +1,52 @@
+package com.example.hdmiscreenoff
 
+import android.annotation.SuppressLint
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import kotlin.system.exitProcess
+
+class ScreenControlUserService : IScreenControlService.Stub() {
+
+    companion object {
+        private const val TAG = "ScreenControlUserSvc"
+        private const val POWER_MODE_OFF = 0
+        private const val POWER_MODE_NORMAL = 2
+    }
+
+    override fun destroy() {
+        exitProcess(0)
+    }
+
+    @SuppressLint("PrivateApi")
+    override fun setInternalDisplayPower(turnOn: Boolean): Boolean {
+        return try {
+            val scClass = Class.forName("android.view.SurfaceControl")
+            val displayToken = getInternalDisplayToken(scClass)
+                ?: throw IllegalStateException("Không lấy được displayToken")
+
+            val setPowerModeMethod = scClass.getMethod(
+                "setDisplayPowerMode",
+                IBinder::class.java,
+                Int::class.javaPrimitiveType
+            )
+
+            val mode = if (turnOn) POWER_MODE_NORMAL else POWER_MODE_OFF
+            setPowerModeMethod.invoke(null, displayToken, mode)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Lỗi khi thay đổi trạng thái màn hình", e)
+            false
+        }
+    }
+
+    private fun getInternalDisplayToken(scClass: Class<*>): IBinder? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val method = scClass.getMethod("getInternalDisplayToken")
+            method.invoke(null) as? IBinder
+        } else {
+            val method = scClass.getMethod("getBuiltInDisplay", Int::class.javaPrimitiveType)
+            method.invoke(null, 0) as? IBinder
+        }
+    }
+}
