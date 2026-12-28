@@ -40,6 +40,17 @@ class ScreenControlUserService : IScreenControlService.Stub() {
         }
     }
 
+    override fun setResolution16By9(enable: Boolean): Boolean {
+        return try {
+            val cmd = if (enable) "wm size 1080x1920" else "wm size reset"
+            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
+            process.waitFor() == 0
+        } catch (e: Exception) {
+            Log.e(TAG, "Lỗi khi đổi độ phân giải", e)
+            false
+        }
+    }
+
     private fun getInternalDisplayToken(scClass: Class<*>): IBinder? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val method = scClass.getMethod("getInternalDisplayToken")
