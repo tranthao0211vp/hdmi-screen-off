@@ -49,15 +49,13 @@ class HdmiMonitorService : Service() {
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {
             if (displayId != Display.DEFAULT_DISPLAY) {
-                mainHandler.postDelayed({
-                    setPhoneScreen(turnOn = false)
-                }, 500)
+                applyHdmiMode()
             }
         }
 
         override fun onDisplayRemoved(displayId: Int) {
             if (!hasExternalDisplay()) {
-                setPhoneScreen(turnOn = true)
+                restoreNormalMode()
             }
         }
 
@@ -78,12 +76,38 @@ class HdmiMonitorService : Service() {
 
     private fun checkExistingExternalDisplay() {
         if (hasExternalDisplay()) {
-            setPhoneScreen(turnOn = false)
+            applyHdmiMode()
         }
+    }
+
+    private fun applyHdmiMode() {
+        mainHandler.removeCallbacksAndMessages(null)
+        // Bước 1: Đổi sang 1080x1920 (16:9) sau 500ms khi HDMI ổn định
+        mainHandler.postDelayed({
+            setResolution16By9(true)
+            // Bước 2: Đợi thêm 500ms rồi tắt màn hình điện thoại
+            mainHandler.postDelayed({
+                setPhoneScreen(turnOn = false)
+            }, 500)
+        }, 500)
+    }
+
+    private fun restoreNormalMode() {
+        mainHandler.removeCallbacksAndMessages(null)
+        setResolution16By9(false)
+        setPhoneScreen(turnOn = true)
     }
 
     private fun hasExternalDisplay(): Boolean {
         return displayManager.displays.any { it.displayId != Display.DEFAULT_DISPLAY }
+    }
+
+    private fun setResolution16By9(enable: Boolean) {
+        try {
+            screenControlService?.setResolution16By9(enable)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     private fun setPhoneScreen(turnOn: Boolean) {
@@ -96,7 +120,7 @@ class HdmiMonitorService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        setPhoneScreen(turnOn = true)
+        restoreNormalMode()
         displayManager.unregisterDisplayListener(displayListener)
         try {
             Shizuku.unbindUserService(userServiceArgs, userServiceConnection, true)
@@ -117,7 +141,7 @@ class HdmiMonitorService : Service() {
         }
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("HDMI Screen Off đang chạy")
-            .setContentText("Màn hình điện thoại sẽ tự tắt khi kết nối HDMI")
+            .setContentText("Tự động chuyển 16:9 và tắt màn hình khi cắm HDMI")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
