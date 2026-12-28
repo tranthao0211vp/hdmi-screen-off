@@ -1,11 +1,14 @@
 package com.example.hdmiscreenoff
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -38,14 +41,48 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val prefs = getSharedPreferences("hdmi_prefs", Context.MODE_PRIVATE)
+        val savedMode = prefs.getString("res_mode", "AUTO")
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 48)
+            setPadding(48, 48, 48, 48)
         }
 
         statusText = TextView(this).apply {
             textSize = 16f
-            setPadding(0, 0, 0, 32)
+            setPadding(0, 0, 0, 24)
+        }
+
+        val labelRes = TextView(this).apply {
+            text = "Chọn độ phân giải khi xuất HDMI:"
+            textSize = 15f
+            setPadding(0, 8, 0, 12)
+        }
+
+        val radioGroup = RadioGroup(this)
+        val options = listOf(
+            "AUTO" to "Tự động theo độ phân giải TV / Màn hình",
+            "1080P" to "Full HD 16:9 (1080x1920) - Mượt, mát máy",
+            "2K" to "2K QHD 16:9 (1440x2560) - Cân bằng",
+            "4K" to "4K UHD 16:9 (2160x3840) - Nét tối đa"
+        )
+
+        options.forEach { (key, title) ->
+            val rb = RadioButton(this).apply {
+                text = title
+                tag = key
+                isChecked = (key == savedMode)
+                setPadding(8, 12, 8, 12)
+            }
+            radioGroup.addView(rb)
+        }
+
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<RadioButton>(checkedId)
+            val modeKey = selected?.tag as? String ?: "AUTO"
+            prefs.edit().putString("res_mode", modeKey).apply()
+            Toast.makeText(this, "Đã chọn: ${selected?.text}", Toast.LENGTH_SHORT).show()
         }
 
         val btnGrant = Button(this).apply {
@@ -54,19 +91,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnStart = Button(this).apply {
-            text = "2. Bật tự động tắt màn hình HDMI"
+            text = "2. Bật / Áp dụng cấu hình HDMI"
             setOnClickListener { startMonitorService() }
         }
 
         val btnStop = Button(this).apply {
-            text = "3. Dừng dịch vụ"
+            text = "3. Dừng dịch vụ & Khôi phục gốc"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, HdmiMonitorService::class.java))
-                Toast.makeText(this@MainActivity, "Đã dừng dịch vụ", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Đã dừng và khôi phục 21:9", Toast.LENGTH_SHORT).show()
             }
         }
 
         layout.addView(statusText)
+        layout.addView(labelRes)
+        layout.addView(radioGroup)
         layout.addView(btnGrant)
         layout.addView(btnStart)
         layout.addView(btnStop)
@@ -110,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             startService(intent)
         }
-        Toast.makeText(this, "Đã bật theo dõi HDMI", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Đã bật / cập nhật cấu hình HDMI", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateStatus(msg: String) {
