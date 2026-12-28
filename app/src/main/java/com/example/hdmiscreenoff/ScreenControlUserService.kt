@@ -40,13 +40,27 @@ class ScreenControlUserService : IScreenControlService.Stub() {
         }
     }
 
-    override fun setResolution16By9(enable: Boolean): Boolean {
+    override fun setDisplayConfig(width: Int, height: Int, density: Int): Boolean {
         return try {
-            val cmd = if (enable) "wm size 1080x1920" else "wm size reset"
+            val cmd = if (density > 0) {
+                "wm size ${width}x${height} && wm density $density"
+            } else {
+                "wm size ${width}x${height}"
+            }
             val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             process.waitFor() == 0
         } catch (e: Exception) {
-            Log.e(TAG, "Lỗi khi đổi độ phân giải", e)
+            Log.e(TAG, "Lỗi khi đổi độ phân giải/DPI", e)
+            false
+        }
+    }
+
+    override fun resetDisplayConfig(): Boolean {
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", "wm size reset && wm density reset"))
+            process.waitFor() == 0
+        } catch (e: Exception) {
+            Log.e(TAG, "Lỗi khi khôi phục độ phân giải/DPI", e)
             false
         }
     }
