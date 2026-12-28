@@ -16,6 +16,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private val shizukuRequestCode = 1001
 
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        runOnUiThread { checkShizukuState() }
+    }
+
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        runOnUiThread { updateStatus("Shizuku đã dừng. Hãy bật lại Shizuku.") }
+    }
+
     private val permissionListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == shizukuRequestCode) {
@@ -64,14 +72,16 @@ class MainActivity : AppCompatActivity() {
         layout.addView(btnStop)
         setContentView(layout)
 
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionListener)
         checkShizukuState()
     }
 
     private fun checkShizukuState() {
         when {
-            !Shizuku.pingBinder() -> updateStatus("Shizuku chưa chạy. Hãy mở app Shizuku và kích hoạt qua ADB.")
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> updateStatus("Shizuku: Đã sẵn sàng.")
+            !Shizuku.pingBinder() -> updateStatus("Shizuku chưa kết nối. Đang chờ Shizuku...")
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> updateStatus("Shizuku: Đã sẵn sàng!")
             else -> updateStatus("Shizuku đang chạy nhưng chưa cấp quyền cho app này.")
         }
     }
@@ -84,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             Shizuku.requestPermission(shizukuRequestCode)
         } else {
+            updateStatus("Shizuku: Đã sẵn sàng!")
             Toast.makeText(this, "Đã có quyền Shizuku!", Toast.LENGTH_SHORT).show()
         }
     }
@@ -108,6 +119,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
         Shizuku.removeRequestPermissionResultListener(permissionListener)
     }
 }
