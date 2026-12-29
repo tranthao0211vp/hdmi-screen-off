@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import dalvik.system.PathClassLoader
 import kotlin.system.exitProcess
 
 class ScreenControlUserService : IScreenControlService.Stub() {
@@ -65,13 +66,38 @@ class ScreenControlUserService : IScreenControlService.Stub() {
         }
     }
 
+    @SuppressLint("PrivateApi")
     private fun getInternalDisplayToken(scClass: Class<*>): IBinder? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val method = scClass.getMethod("getInternalDisplayToken")
-            method.invoke(null) as? IBinder
-        } else {
-            val method = scClass.getMethod("getBuiltInDisplay", Int::class.javaPrimitiveType)
-            method.invoke(null, 0) as? IBinder
+        // Android 14+ (API 34+) dùng DisplayControl trong services.jar
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                val classLoader = PathClassLoader(
+                    "/system/framework/services.jar",
+                    ClassLoader.getSystemClassLoader()
+                )
+                val dcClass = classLoader.loadClass("com.android.server.display.DisplayControl")
+                val getIdsMethod = dcClass.getMethod("getPhysicalDisplayIds")
+                val ids = getIdsMethod.invoke(null) as? LongArray
+                if (ids != null && ids.isNotEmpty()) {
+                    val getTokenMethod = dcClass.getMethod(
+                        "getPhysicalDisplayToken",
+                        Long::class.javaPrimitiveType
+                    )
+                    return getTokenMethod.invoke(null, ids[0]) as? IBinder
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Lỗi lấy token trên Android 14+", e)
+            }
         }
+
+        // Android 10 - 13 (API 29 - 33)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val method = scClass.getMethod("getInternalDisplayToken")
+            return method.invoke(null) as? IBinder
+        }
+
+        // Android 9 (API 28)
+        val method = scClass.getMethod("getBuiltInDisplay", Int::class.javaPrimitiveType)
+        return method.invoke(null, 0) as? IBinder
     }
 }
